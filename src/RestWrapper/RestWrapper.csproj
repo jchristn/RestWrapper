@@ -2,9 +2,9 @@
 
 	<PropertyGroup>
 		<TargetFrameworks>netstandard2.0;netstandard2.1;net462;net48;net8.0;net10.0</TargetFrameworks>
-		<Version>3.3.3</Version>
+		<Version>3.3.4</Version>
 		<Description>Simple, easy HTTP REST API client for integrating and consuming services in C#.</Description>
-		<PackageReleaseNotes>RestResponse.Headers keeps repeated response headers (for example, Set-Cookie) as separate values, so Headers.GetValues(name) returns each one; Headers[name] still returns them comma-joined.</PackageReleaseNotes>
+		<PackageReleaseNotes>Data, DataAsString, DataAsBytes and DataFromJson no longer throw for responses sent with Transfer-Encoding: chunked; they return the complete body. ReadChunkAsync remains available, and a body is consumed either through the Data accessors or through ReadChunkAsync, not both.</PackageReleaseNotes>
 		<Authors>Joel Christner</Authors>
 		<Copyright>(c)2026 Joel Christner</Copyright>
 		<PackageTags>rest restful api http https client httpclient request response webrequest webresponse client json</PackageTags>

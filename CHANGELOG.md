@@ -1,5 +1,13 @@
 # Change Log
 
+## v3.3.4
+
+- Fix [#15](https://github.com/jchristn/RestWrapper/issues/15): `Data`, `DataAsString`, `DataAsBytes` and `DataFromJson<T>()` no longer throw for responses sent with `Transfer-Encoding: chunked`. The HTTP chunk framing is removed by `HttpClient`, so these accessors return the complete body, as they do for any other response
+- `ChunkedTransferEncoding` is still set from the response header, and `ReadChunkAsync()` still works when it is true
+- A response body is consumed one way only: the `Data*` accessors throw `InvalidOperationException` once `ReadChunkAsync()` has been called, and `ReadChunkAsync()` throws once a `Data*` accessor has been used
+- Fix the shared test helpers `AssertThrows`/`AssertThrowsAsync`, which passed without an exception when the expected type was `InvalidOperationException`
+- Add 70 test cases (210 total) for chunked response bodies: synthetic responses, a Watson server sending real chunked framing, and a raw-socket server covering the issue #15 reproduction, one-byte chunks, lowercase hex sizes, chunk extensions and trailers
+
 ## v3.3.2
 
 - Dependency updates: System.Text.Json 10.0.12 and Timestamps 1.0.13

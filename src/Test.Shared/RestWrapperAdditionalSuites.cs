@@ -84,7 +84,7 @@ namespace Test.Shared
                 cases: new List<TestCaseDescriptor>
                 {
                     new TestCaseDescriptor(suiteId, "SyntheticChunkedResponseParsesChunks", "Synthetic chunked responses parse chunks, final flags, and EOF", ct => TestSyntheticChunkedResponseParsesChunksAsync()),
-                    new TestCaseDescriptor(suiteId, "SyntheticChunkedResponseGuards", "Synthetic chunked responses guard regular accessors", ct => TestSyntheticChunkedResponseGuardsAsync()),
+                    new TestCaseDescriptor(suiteId, "SyntheticChunkedResponseGuards", "Synthetic chunked responses guard regular accessors once ReadChunkAsync has started", ct => TestSyntheticChunkedResponseGuardsAsync()),
                     new TestCaseDescriptor(suiteId, "SyntheticSseResponseParsesEvents", "Synthetic SSE responses parse events and EOF", ct => TestSyntheticSseResponseParsesEventsAsync()),
                     new TestCaseDescriptor(suiteId, "SyntheticSseResponseGuards", "Synthetic SSE responses guard regular accessors", ct => TestSyntheticSseResponseGuardsAsync()),
                     new TestCaseDescriptor(suiteId, "SyntheticNormalResponseRejectsStreamingReads", "Normal responses reject streaming readers", ct => TestSyntheticNormalResponseRejectsStreamingReadsAsync()),
@@ -578,7 +578,7 @@ namespace Test.Shared
             AssertEqual(true, third.IsFinal, "third.IsFinal");
         }
 
-        private static Task TestSyntheticChunkedResponseGuardsAsync()
+        private static async Task TestSyntheticChunkedResponseGuardsAsync()
         {
             using RestResponse response = CreateSyntheticResponse(
                 method: HttpMethod.Get,
@@ -586,6 +586,9 @@ namespace Test.Shared
                 contentType: "text/plain",
                 body: "alpha\nbeta",
                 chunked: true);
+
+            ChunkData? first = await response.ReadChunkAsync().ConfigureAwait(false);
+            AssertNotNull(first, "first chunk");
 
             AssertThrows<InvalidOperationException>(() =>
             {
@@ -606,8 +609,6 @@ namespace Test.Shared
             {
                 SamplePayload payload = response.DataFromJson<SamplePayload>();
             });
-
-            return Task.CompletedTask;
         }
 
         private static async Task TestSyntheticSseResponseParsesEventsAsync()

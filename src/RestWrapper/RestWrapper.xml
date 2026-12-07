@@ -505,7 +505,8 @@
         </member>
         <member name="P:RestWrapper.RestResponse.Headers">
             <summary>
-            User-supplied headers.
+            Response headers.  A header received more than once (for example, Set-Cookie) is stored as one entry per value:
+            use Headers.GetValues(name) to read the individual values, while Headers[name] returns them comma-joined.
             </summary>
         </member>
         <member name="P:RestWrapper.RestResponse.ContentEncoding">
@@ -530,7 +531,14 @@
         </member>
         <member name="P:RestWrapper.RestResponse.ChunkedTransferEncoding">
             <summary>
-            Boolean indicating if chunked transfer encoding is being used.
+            Boolean indicating if the response was sent with HTTP 'Transfer-Encoding: chunked'.
+            Default is false; set automatically from the response headers.
+            This flag is informational: the HTTP chunk framing is removed by HttpClient before the body is exposed,
+            so the body can be read in full with Data, DataAsBytes, DataAsString, or DataFromJson.
+            When true, ReadChunkAsync() may be used instead to read the body as a sequence of newline-delimited chunks.
+            A response body can be consumed only one way: once ReadChunkAsync() has been called, the Data accessors throw,
+            and once a Data accessor has been used, ReadChunkAsync() throws.
+            HTTP/2 and HTTP/3 responses never carry this header, so this value is false for them.
             </summary>
         </member>
         <member name="P:RestWrapper.RestResponse.ServerSentEvents">
@@ -556,19 +564,34 @@
         <member name="P:RestWrapper.RestResponse.Data">
             <summary>
             The stream containing the response data returned from the server.
+            Null for HEAD responses and responses without content.
+            Available for responses sent with 'Transfer-Encoding: chunked'; the stream contains the complete body with the HTTP chunk framing already removed.
+            Accessing this property means the body is being consumed through the Data accessors, after which ReadChunkAsync() cannot be used.
+            This property is not thread-safe.
             </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the response uses server-sent events, or when ReadChunkAsync() has already been used to read the body.</exception>
         </member>
         <member name="P:RestWrapper.RestResponse.DataAsBytes">
             <summary>
             Read the data stream fully into a byte array.
             If you use this property, the 'Data' property will be fully read.
+            The result is cached, so repeated reads return the same bytes.
+            Null for HEAD responses and responses without content.
+            Works for responses sent with 'Transfer-Encoding: chunked', returning the complete body without HTTP chunk framing.
+            This property is not thread-safe.
             </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the response uses server-sent events, or when ReadChunkAsync() has already been used to read the body.</exception>
         </member>
         <member name="P:RestWrapper.RestResponse.DataAsString">
             <summary>
-            Read the data stream fully into a string.
+            Read the data stream fully into a UTF-8 string.
             If you use this property, the 'Data' property will be fully read.
+            The underlying bytes are cached, so repeated reads return the same value.
+            Null for HEAD responses and responses without content.
+            Works for responses sent with 'Transfer-Encoding: chunked', returning the complete body without HTTP chunk framing.
+            This property is not thread-safe.
             </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the response uses server-sent events, or when ReadChunkAsync() has already been used to read the body.</exception>
         </member>
         <member name="P:RestWrapper.RestResponse.SerializationHelper">
             <summary>
@@ -607,9 +630,12 @@
         <member name="M:RestWrapper.RestResponse.DataFromJson``1">
             <summary>
             Deserialize JSON data to an object type of your choosing.
+            Works for responses sent with 'Transfer-Encoding: chunked'.
+            This method is not thread-safe.
             </summary>
             <typeparam name="T">Type.</typeparam>
             <returns>Instance.</returns>
+            <exception cref="T:System.InvalidOperationException">Thrown when the response uses server-sent events, when ReadChunkAsync() has already been used to read the body, or when the response has no data.</exception>
         </member>
         <member name="M:RestWrapper.RestResponse.ReadEventAsync(System.Threading.CancellationToken)">
             <summary>
@@ -620,10 +646,16 @@
         </member>
         <member name="M:RestWrapper.RestResponse.ReadChunkAsync(System.Threading.CancellationToken)">
             <summary>
-            Read the next chunk.  Only appropriate for responses where ChunkedTransferEncoding is true.
+            Read the next newline-delimited chunk of the response body.  Only appropriate for responses where ChunkedTransferEncoding is true.
+            Each chunk is the data up to the next line feed; carriage returns are removed.  This splits the body on line boundaries
+            and does not correspond to the HTTP chunk framing, so to read an ordinary document use DataAsString, DataAsBytes, Data, or DataFromJson instead.
+            Once this method has been called, the Data accessors throw.
+            This method is not thread-safe.
             </summary>
             <param name="token">Cancellation token.</param>
             <returns>Chunk data, or null if called after the final chunk.</returns>
+            <exception cref="T:System.InvalidOperationException">Thrown when ChunkedTransferEncoding is false, or when the body has already been accessed through Data, DataAsBytes, DataAsString, or DataFromJson.</exception>
+            <exception cref="T:System.OperationCanceledException">Thrown when the token is canceled.</exception>
         </member>
         <member name="T:RestWrapper.ServerSentEvent">
             <summary>

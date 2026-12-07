@@ -70,7 +70,14 @@
         public long? ContentLength { get; internal set; } = null;
 
         /// <summary>
-        /// Boolean indicating if chunked transfer encoding is being used.
+        /// Boolean indicating if the response was sent with HTTP 'Transfer-Encoding: chunked'.
+        /// Default is false; set automatically from the response headers.
+        /// This flag is informational: the HTTP chunk framing is removed by HttpClient before the body is exposed,
+        /// so the body can be read in full with Data, DataAsBytes, DataAsString, or DataFromJson.
+        /// When true, ReadChunkAsync() may be used instead to read the body as a sequence of newline-delimited chunks.
+        /// A response body can be consumed only one way: once ReadChunkAsync() has been called, the Data accessors throw,
+        /// and once a Data accessor has been used, ReadChunkAsync() throws.
+        /// HTTP/2 and HTTP/3 responses never carry this header, so this value is false for them.
         /// </summary>
         public bool ChunkedTransferEncoding { get; set; } = false;
 
@@ -99,14 +106,20 @@
 
         /// <summary>
         /// The stream containing the response data returned from the server.
+        /// Null for HEAD responses and responses without content.
+        /// Available for responses sent with 'Transfer-Encoding: chunked'; the stream contains the complete body with the HTTP chunk framing already removed.
+        /// Accessing this property means the body is being consumed through the Data accessors, after which ReadChunkAsync() cannot be used.
+        /// This property is not thread-safe.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the response uses server-sent events, or when ReadChunkAsync() has already been used to read the body.</exception>
         [JsonIgnore]
         public Stream Data
         {
             get
             {
                 if (ServerSentEvents) throw new InvalidOperationException("The REST response is configured with server-sent events.  Use ReadEventAsync() instead.");
-                if (ChunkedTransferEncoding) throw new InvalidOperationException("The REST response is configured with chunked transfer encoding.  Use ReadChunkAsync() instead.");
+                if (_ChunkedReadStarted) throw new InvalidOperationException("The REST response body is already being read with ReadChunkAsync().  Continue using ReadChunkAsync() to read the remaining data.");
+                _BodyAccessed = true;
                 return _Data;
             }
             internal set
@@ -118,14 +131,19 @@
         /// <summary>
         /// Read the data stream fully into a byte array.
         /// If you use this property, the 'Data' property will be fully read.
+        /// The result is cached, so repeated reads return the same bytes.
+        /// Null for HEAD responses and responses without content.
+        /// Works for responses sent with 'Transfer-Encoding: chunked', returning the complete body without HTTP chunk framing.
+        /// This property is not thread-safe.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the response uses server-sent events, or when ReadChunkAsync() has already been used to read the body.</exception>
         [JsonIgnore]
         public byte[] DataAsBytes
         {
             get
             {
                 if (ServerSentEvents) throw new InvalidOperationException("The REST response is configured with server-sent events.  Use ReadEventAsync() instead.");
-                if (ChunkedTransferEncoding) throw new InvalidOperationException("The REST response is configured with chunked transfer encoding.  Use ReadChunkAsync() instead.");
+                if (_ChunkedReadStarted) throw new InvalidOperationException("The REST response body is already being read with ReadChunkAsync().  Continue using ReadChunkAsync() to read the remaining data.");
                 if (_DataAsBytes == null && Data != null && Data.CanRead)
                     _DataAsBytes = StreamToBytes(Data);
                 return _DataAsBytes;
@@ -133,16 +151,21 @@
         }
 
         /// <summary>
-        /// Read the data stream fully into a string.
+        /// Read the data stream fully into a UTF-8 string.
         /// If you use this property, the 'Data' property will be fully read.
+        /// The underlying bytes are cached, so repeated reads return the same value.
+        /// Null for HEAD responses and responses without content.
+        /// Works for responses sent with 'Transfer-Encoding: chunked', returning the complete body without HTTP chunk framing.
+        /// This property is not thread-safe.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when the response uses server-sent events, or when ReadChunkAsync() has already been used to read the body.</exception>
         [JsonIgnore]
         public string DataAsString
         {
             get
             {
                 if (ServerSentEvents) throw new InvalidOperationException("The REST response is configured with server-sent events.  Use ReadEventAsync() instead.");
-                if (ChunkedTransferEncoding) throw new InvalidOperationException("The REST response is configured with chunked transfer encoding.  Use ReadChunkAsync() instead.");
+                if (_ChunkedReadStarted) throw new InvalidOperationException("The REST response body is already being read with ReadChunkAsync().  Continue using ReadChunkAsync() to read the remaining data.");
                 if (_DataAsBytes != null) return Encoding.UTF8.GetString(_DataAsBytes);
                 if (Data == null) return null;
                 if (Data.CanRead)
@@ -183,6 +206,12 @@
         private bool _DisposedValue = false;
 
         private ServerSentEventReader _ServerSentEventReader = null;
+
+        private Stream _ChunkedDataStream = null;
+        private byte[] _ChunkedByteBuffer = new byte[1];
+        private int? _ChunkedPendingByte = null;
+        private bool _ChunkedReadStarted = false;
+        private bool _BodyAccessed = false;
 
         #endregion
 
@@ -341,13 +370,16 @@
 
         /// <summary>
         /// Deserialize JSON data to an object type of your choosing.
+        /// Works for responses sent with 'Transfer-Encoding: chunked'.
+        /// This method is not thread-safe.
         /// </summary>
         /// <typeparam name="T">Type.</typeparam>
         /// <returns>Instance.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when the response uses server-sent events, when ReadChunkAsync() has already been used to read the body, or when the response has no data.</exception>
         public T DataFromJson<T>()where T : class, new()
         {
             if (ServerSentEvents) throw new InvalidOperationException("The REST response is configured with server-sent events.  Use ReadEventAsync() instead.");
-            if (ChunkedTransferEncoding) throw new InvalidOperationException("The REST response is configured with chunked transfer encoding.  Use ReadChunkAsync() instead.");
+            if (_ChunkedReadStarted) throw new InvalidOperationException("The REST response body is already being read with ReadChunkAsync().  Continue using ReadChunkAsync() to read the remaining data.");
             if (String.IsNullOrEmpty(DataAsString)) throw new InvalidOperationException("No data in the REST response.");
             return _Serializer.DeserializeJson<T>(DataAsString);
         }
@@ -363,19 +395,24 @@
             return await _ServerSentEventReader.ReadNextEventAsync(token).ConfigureAwait(false);
         }
 
-        private Stream _ChunkedDataStream = null;
-        private byte[] _ChunkedByteBuffer = new byte[1];
-        private int? _ChunkedPendingByte = null;
-
         /// <summary>
-        /// Read the next chunk.  Only appropriate for responses where ChunkedTransferEncoding is true.
+        /// Read the next newline-delimited chunk of the response body.  Only appropriate for responses where ChunkedTransferEncoding is true.
+        /// Each chunk is the data up to the next line feed; carriage returns are removed.  This splits the body on line boundaries
+        /// and does not correspond to the HTTP chunk framing, so to read an ordinary document use DataAsString, DataAsBytes, Data, or DataFromJson instead.
+        /// Once this method has been called, the Data accessors throw.
+        /// This method is not thread-safe.
         /// </summary>
         /// <param name="token">Cancellation token.</param>
         /// <returns>Chunk data, or null if called after the final chunk.</returns>
+        /// <exception cref="InvalidOperationException">Thrown when ChunkedTransferEncoding is false, or when the body has already been accessed through Data, DataAsBytes, DataAsString, or DataFromJson.</exception>
+        /// <exception cref="OperationCanceledException">Thrown when the token is canceled.</exception>
         public async Task<ChunkData> ReadChunkAsync(CancellationToken token = default)
         {
             if (!ChunkedTransferEncoding) throw new InvalidOperationException("The REST response is not configured with chunked transfer encoding.");
+            if (_BodyAccessed) throw new InvalidOperationException("The REST response body has already been accessed through Data, DataAsBytes, DataAsString, or DataFromJson.  ReadChunkAsync() cannot be used after the body has been accessed.");
             token.ThrowIfCancellationRequested();
+
+            _ChunkedReadStarted = true;
 
             if (_ChunkedDataStream == null)
             {

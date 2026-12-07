@@ -39,6 +39,9 @@ namespace Test.Shared
                     ResponseSuite(RequestTransportMode.External),
                     DirectResponseSuite(),
                     ResponseHeaderSuite(),
+                    ChunkedBodyDirectSuite(),
+                    ChunkedBodyTransportSuite(RequestTransportMode.Internal),
+                    ChunkedBodyTransportSuite(RequestTransportMode.External),
                     ServerSentEventReaderSuite(),
                     ExternalClientSuite(),
                     InternalClientSuite(),
@@ -913,28 +916,44 @@ namespace Test.Shared
                 throw new InvalidOperationException("Expected " + label + " to be " + expected.ToString() + " but was " + actual.ToString() + ".");
         }
 
-        private static void AssertThrows<TException>(Action action) where TException : Exception
+        private static TException AssertThrows<TException>(Action action) where TException : Exception
         {
+            // The failure is raised outside the try block so it cannot be swallowed when TException is
+            // InvalidOperationException (or a base type of it).
+            TException? caught = null;
+
             try
             {
                 action();
-                throw new InvalidOperationException("Expected exception of type " + typeof(TException).Name + " was not thrown.");
             }
-            catch (TException)
+            catch (TException e)
             {
+                caught = e;
             }
+
+            if (caught == null)
+                throw new AssertionFailedException("Expected exception of type " + typeof(TException).Name + " was not thrown.");
+
+            return caught;
         }
 
-        private static async Task AssertThrowsAsync<TException>(Func<Task> action) where TException : Exception
+        private static async Task<TException> AssertThrowsAsync<TException>(Func<Task> action) where TException : Exception
         {
+            TException? caught = null;
+
             try
             {
                 await action().ConfigureAwait(false);
-                throw new InvalidOperationException("Expected exception of type " + typeof(TException).Name + " was not thrown.");
             }
-            catch (TException)
+            catch (TException e)
             {
+                caught = e;
             }
+
+            if (caught == null)
+                throw new AssertionFailedException("Expected exception of type " + typeof(TException).Name + " was not thrown.");
+
+            return caught;
         }
     }
 }

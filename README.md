@@ -273,7 +273,14 @@ while (true)
 }
 ```
 
-As with SSE, chunked responses are a specialized mode. Use `ReadChunkAsync()` instead of `Data`, `DataAsString`, `DataAsBytes`, or `DataFromJson<T>()`.
+`ChunkedTransferEncoding` is set whenever the server sends `Transfer-Encoding: chunked`. The HTTP chunk framing is removed by `HttpClient`, so an ordinary document sent this way (XML from an S3-compatible gateway, JSON behind nginx, and so on) is read in full with `Data`, `DataAsString`, `DataAsBytes`, or `DataFromJson<T>()`, just like any other response:
+
+```csharp
+using RestResponse response = await request.SendAsync();
+string xml = response.DataAsString; // works whether or not the response was chunked
+```
+
+`ReadChunkAsync()` is an alternative for reading the body as a sequence of newline-delimited pieces as they arrive. It splits on line feeds, not on HTTP chunk boundaries. A response body can be consumed only one way: once `ReadChunkAsync()` has been called, the `Data*` accessors throw `InvalidOperationException`, and once a `Data*` accessor has been used, `ReadChunkAsync()` throws.
 
 ## Caller-Supplied HttpClient
 
@@ -343,13 +350,14 @@ The repository includes both interactive and automated test hosts:
 - `src/Test.Xunit` exposes the shared suite through `dotnet test`
 - `src/Test.Nunit` exposes the same shared suite through `dotnet test`
 
-The current automated surface contains 140 shared cases covering:
+The current automated surface contains 210 shared cases covering:
 
 - internal and caller-supplied `HttpClient` flows
 - positive and negative transport behavior
 - shared-client header/auth isolation
 - SSE parsing, cancellation, and misuse guards
 - chunked read behavior, cancellation, and framing
+- full-body reads of `Transfer-Encoding: chunked` responses, including raw-socket framing edge cases
 - response guards for regular vs streaming modes
 - serializer and helper utilities
 

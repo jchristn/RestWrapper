@@ -139,6 +139,33 @@ namespace Test.Shared
                     case "/chunked-slow":
                         await SendChunkedAsync(context, 3, 400, "Slow chunk ").ConfigureAwait(false);
                         break;
+                    case "/chunked-xml":
+                        await SendChunkedBodyAsync(context, 200, "application/xml", Encoding.UTF8.GetBytes(ChunkedTestPayloads.Xml), 7).ConfigureAwait(false);
+                        break;
+                    case "/chunked-xml-pretty":
+                        await SendChunkedBodyAsync(context, 200, "application/xml", Encoding.UTF8.GetBytes(ChunkedTestPayloads.XmlPretty), 11).ConfigureAwait(false);
+                        break;
+                    case "/chunked-error":
+                        await SendChunkedBodyAsync(context, 404, "application/xml", Encoding.UTF8.GetBytes(ChunkedTestPayloads.ErrorXml), 16).ConfigureAwait(false);
+                        break;
+                    case "/chunked-json":
+                        await SendChunkedBodyAsync(context, 200, "application/json", Encoding.UTF8.GetBytes(ChunkedTestPayloads.Json), 5).ConfigureAwait(false);
+                        break;
+                    case "/chunked-multiline":
+                        await SendChunkedBodyAsync(context, 200, "text/plain", Encoding.UTF8.GetBytes(ChunkedTestPayloads.Multiline), 3).ConfigureAwait(false);
+                        break;
+                    case "/chunked-utf8":
+                        await SendChunkedBodyAsync(context, 200, "text/plain", Encoding.UTF8.GetBytes(ChunkedTestPayloads.Utf8), 1).ConfigureAwait(false);
+                        break;
+                    case "/chunked-binary":
+                        await SendChunkedBodyAsync(context, 200, "application/octet-stream", ChunkedTestPayloads.Binary, 100).ConfigureAwait(false);
+                        break;
+                    case "/chunked-large":
+                        await SendChunkedBodyAsync(context, 200, "application/octet-stream", ChunkedTestPayloads.Large, 8192).ConfigureAwait(false);
+                        break;
+                    case "/chunked-empty":
+                        await SendChunkedBodyAsync(context, 200, "text/plain", Array.Empty<byte>(), 1).ConfigureAwait(false);
+                        break;
                     case "/sse":
                         await SendServerSentEventsAsync(context).ConfigureAwait(false);
                         break;
@@ -237,6 +264,24 @@ namespace Test.Shared
                 byte[] data = Encoding.UTF8.GetBytes(prefix + i.ToString() + "\n");
                 await context.Response.SendChunk(data, false).ConfigureAwait(false);
                 await Task.Delay(delayMilliseconds).ConfigureAwait(false);
+            }
+
+            await context.Response.SendChunk(Array.Empty<byte>(), true).ConfigureAwait(false);
+        }
+
+        private static async Task SendChunkedBodyAsync(HttpContextBase context, int statusCode, string contentType, byte[] body, int chunkSize)
+        {
+            context.Response.ChunkedTransfer = true;
+            context.Response.StatusCode = statusCode;
+            context.Response.ContentType = contentType;
+            ApplyStandardHeaders(context);
+
+            for (int offset = 0; offset < body.Length; offset += chunkSize)
+            {
+                int length = Math.Min(chunkSize, body.Length - offset);
+                byte[] chunk = new byte[length];
+                Buffer.BlockCopy(body, offset, chunk, 0, length);
+                await context.Response.SendChunk(chunk, false).ConfigureAwait(false);
             }
 
             await context.Response.SendChunk(Array.Empty<byte>(), true).ConfigureAwait(false);
