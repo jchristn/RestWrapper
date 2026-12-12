@@ -34,7 +34,6 @@ If you want something lighter than a full API client framework but more structur
 - `netstandard2.1`
 - `net462`
 - `net48`
-- `net6.0`
 - `net8.0`
 - `net10.0`
 

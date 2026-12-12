@@ -2,9 +2,9 @@
 
 	<PropertyGroup>
 		<TargetFrameworks>netstandard2.0;netstandard2.1;net462;net48;net8.0;net10.0</TargetFrameworks>
-		<Version>3.3.4</Version>
+		<Version>3.3.5</Version>
 		<Description>Simple, easy HTTP REST API client for integrating and consuming services in C#.</Description>
-		<PackageReleaseNotes>Data, DataAsString, DataAsBytes and DataFromJson no longer throw for responses sent with Transfer-Encoding: chunked; they return the complete body. ReadChunkAsync remains available, and a body is consumed either through the Data accessors or through ReadChunkAsync, not both.</PackageReleaseNotes>
+		<PackageReleaseNotes>Security update: System.Text.Json 10.0.16, resolving high-severity advisories in 10.0.12. No public API changes.</PackageReleaseNotes>
 		<Authors>Joel Christner</Authors>
 		<Copyright>(c)2026 Joel Christner</Copyright>
 		<PackageTags>rest restful api http https client httpclient request response webrequest webresponse client json</PackageTags>
@@ -26,7 +26,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="System.Net.Http" Version="4.3.4" />
-		<PackageReference Include="System.Text.Json" Version="10.0.12" />
+		<PackageReference Include="System.Text.Json" Version="10.0.16" />
 		<PackageReference Include="Timestamps" Version="1.0.13" />
 	</ItemGroup>
 

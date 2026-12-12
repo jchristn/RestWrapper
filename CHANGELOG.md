@@ -1,5 +1,11 @@
 # Change Log
 
+## v3.3.5
+
+- Security update: System.Text.Json 10.0.16 (from 10.0.12), resolving two high-severity denial-of-service advisories: [CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg) and [CVE-2026-136570](https://github.com/advisories/GHSA-mr7c-36pq-2g89)
+- Remove `net6.0` from the README target framework list; the package does not include a .NET 6.0 build
+- No public API changes
+
 ## v3.3.4
 
 - Fix [#15](https://github.com/jchristn/RestWrapper/issues/15): `Data`, `DataAsString`, `DataAsBytes` and `DataFromJson<T>()` no longer throw for responses sent with `Transfer-Encoding: chunked`. The HTTP chunk framing is removed by `HttpClient`, so these accessors return the complete body, as they do for any other response
